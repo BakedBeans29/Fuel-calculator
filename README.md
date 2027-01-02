@@ -11,13 +11,15 @@ A web page that finds the Western Australian fuel station that costs you least, 
 Connect this repository in **Workers & Pages**.
 
 - **As a Worker:** name it `fuel-calculator`, leave the build command empty and keep the deploy command `npx wrangler deploy`.
-- **As a Pages project:** no framework, no build command, and `public` as the output directory.
+- Use a Worker, not a Pages project. Pages can't run the daily timer.
 
 To check it, open `/prices?fuel=1&day=today` on the site. It should show a list of stations.
 
-## Requests
+## How prices are saved
 
-Prices change once a day, so each device fetches a fuel once and keeps it until 6:05am or midnight, Perth time. Only `/prices` counts towards Cloudflare's daily limit. Loading the page is free.
+The Worker collects each fuel once a day, just after 2:40pm Perth time when tomorrow's prices are out, and keeps them in Cloudflare KV storage (`PRICES`). Everyone gets that saved copy. At 6:10am it retries any fuel that was missed. If a price list still isn't saved, the first visitor triggers a fetch and it is saved for everyone else. Copies delete themselves after 4 days.
+
+Each phone also keeps a fuel's prices for the day, so it only asks once. Loading the page is free; only `/prices` and the timer count towards Cloudflare's daily limit.
 
 ## Data
 

@@ -2,5 +2,9 @@
   "name": "fuel-calculator",
   "main": "public/_worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS" }
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Storage for the saved prices. Cloudflare creates it on the first deploy.
+  "kv_namespaces": [{ "binding": "PRICES" }],
+  // UTC times. 2:40-2:46pm Perth: tomorrow's prices, one fuel a minute. 6:10-6:16am Perth: only fuels that were missed.
+  "triggers": { "crons": ["40-46 6 * * *", "10-16 22 * * *"] }
 }
