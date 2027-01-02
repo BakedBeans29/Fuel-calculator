@@ -30,7 +30,7 @@ ol{list-style:none;margin:14px 0 0;padding:0}li{border-top:2px solid var(--line)
 <section class="hero"><div class="w"><div class="head"><h1>Cheapest fuel near me</h1><svg viewBox="0 0 64 72" aria-hidden="true"><path d="M8 66V12a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v54z" fill="light-dark(#191919,#ffcf1a)" style="fill:light-dark(#191919,#ffcf1a)"/><rect x="14" y="14" width="22" height="16" rx="2" style="fill:light-dark(#fff,#191919)"/><path d="M42 36h5v18a5 5 0 0 0 10 0V26L47 14" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="stroke:light-dark(#191919,#ffcf1a)"/><path d="M3 68h44" stroke-width="5" stroke-linecap="round" style="stroke:light-dark(#191919,#ffcf1a)"/></svg></div>
 <div class="where"><label>Where you are<input id="loc" list="subs" autocomplete="off" placeholder="Suburb or postcode"></label><button id="gps" aria-label="Use my current location" title="Use my current location"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div><datalist id="subs"></datalist><p id="gm" role="status"></p>
 <div class="chips" id="chips" role="group" aria-label="Fuel"></div><select id="fuel" hidden aria-label="Fuel"><option value="1">Unleaded 91</option><option value="2">Premium 95</option><option value="6">98 RON</option><option value="4">Diesel</option><option value="11">Brand diesel</option><option value="5">LPG</option><option value="10">E85</option></select></div></section>
-<section class="w"><div class="pump" aria-live="polite"><h2 id="bn">Loading prices</h2><p id="ba"></p><button id="retry" hidden>Try again</button>
+<section class="w"><div class="pump" aria-live="polite"><h2 id="bn">Loading prices</h2><p id="ba"></p><p id="old" style="background:#fff;color:#191919;border-radius:12px;padding:10px 14px;margin-top:14px;font-weight:600" hidden></p><button id="retry" hidden>Try again</button>
 <div id="res" hidden><div class="dials"><div class="one"><span>Pump price</span><b id="bp"></b></div><div><span id="btl">Fill plus drive</span><b id="bt"></b></div><div><span>You save</span><b id="bv"></b></div></div>
 <div><p id="bs"></p><div class="sums" id="sums"></div><div class="nav" id="nav"><a id="ap" target="_blank" rel="noopener">Apple Maps</a><a id="go" target="_blank" rel="noopener"></a><a id="wz" target="_blank" rel="noopener"></a><a id="wz2" target="_blank" rel="noopener"></a></div><p id="nn"></p></div></div></div></section>
 <section class="w" style="padding-top:28px"><h2>Your trip</h2><div class="form">
@@ -70,20 +70,27 @@ function bases(){if(base!=='near'&&!list.some(s=>key(s)===base))base='near';$('b
 function slot(day){const p=new Date(Date.now()+288e5),m=p.getUTCHours()*60+p.getUTCMinutes(),iso=p.toISOString().slice(0,10);return{iso,m,key:day+iso+(day==='today'&&m<365?'a':'b')}}
 const PK='prices-';
 function kept(id,key){try{const o=JSON.parse(localStorage.getItem(PK+id));if(o&&o.key===key&&(!o.exp||Date.now()<o.exp))return o}catch{}return null}
-function keep(id,o){try{for(const k of Object.keys(localStorage))if(k.startsWith(PK)&&!(localStorage.getItem(k)||'').includes(slot('today').iso))localStorage.removeItem(k);localStorage.setItem(PK+id,JSON.stringify(o))}catch{}}
+function keep(id,o){try{for(const k of Object.keys(localStorage))if(k.startsWith(PK)&&!(Date.now()-JSON.parse(localStorage.getItem(k)||'{}').at<1728e5))localStorage.removeItem(k);localStorage.setItem(PK+id,JSON.stringify(o))}catch{}}
 const mem={};
-function show(o){list=o.list.map(([name,addr,sub,c,la,lo,lim])=>({name,addr,sub,c,la,lo,lim}));const d=o.date.split('-');
+// When FuelWatch is down: yesterday's "tomorrow" list is today's real prices; otherwise use a list up to 2 days old, labelled as old
+function plus(iso,d){return new Date(Date.parse(iso)+d*864e5).toISOString().slice(0,10)}
+function fallback(fuel,day,iso){const all=[];for(const d of['today','tomorrow'])try{const o=JSON.parse(localStorage.getItem(PK+fuel+d));if(o?.list?.length)all.push(o)}catch{}
+ const want=day==='today'?iso:plus(iso,1),hit=all.find(o=>o.date===want);if(hit||day!=='today')return hit;
+ return all.filter(o=>o.date<iso&&o.date>=plus(iso,-2)).sort((a,b)=>a.date<b.date?1:-1)[0]}
+let old='';
+function show(o){const now=slot('today').iso;old=$('day').value==='today'&&o.date<now?new Date(o.date+'T12:00').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'}):'';list=o.list.map(([name,addr,sub,c,la,lo,lim])=>({name,addr,sub,c,la,lo,lim}));const d=o.date.split('-');
  $('asof').textContent='Showing '+new Date(+d[0],d[1]-1,+d[2]).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'})+', checked '+new Date(o.at).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'})+'.';state=list.length?'ok':'none';bases();draw()}
-async function load(){const id=++n,day=$('day').value,pid=$('fuel').value+day,s=slot(day);
+async function load(){const id=++n,day=$('day').value,fuel=$('fuel').value,pid=fuel+day,s=slot(day);
  const had=mem[pid]?.key===s.key&&(!mem[pid].exp||Date.now()<mem[pid].exp)?mem[pid]:kept(pid,s.key);if(had){mem[pid]=had;return show(had)}
  list=[];$('asof').textContent='';if(day==='tomorrow'&&s.m<870){state='none';bases();return draw()}
  state='load';draw();
- try{const r=await fetch(`/prices?fuel=${$('fuel').value}&day=${day}`);if(!r.ok)throw r.status;
+ try{const r=await fetch(`/prices?fuel=${fuel}&day=${day}`,{cache:'no-store',signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw r.status;
   const x=new DOMParser().parseFromString((await r.text()).replace(/^\ufeff/,''),'text/xml');if(!x.querySelector('channel'))throw 0;
   let date='';const rows=[...x.querySelectorAll('item')].map(i=>{const g=t=>i.getElementsByTagName(t)[0]?.textContent.trim()||'';date=date||g('date');return[g('trading-name'),g('address'),title(g('location')),+g('price'),+g('latitude'),+g('longitude'),g('restrictions').split(';').map(s=>s.trim()).filter(s=>/membership|permit/i.test(s)).join(', ')]}).filter(s=>s[3]>0&&s[4]&&s[5]);
-  const o={key:s.key,at:Date.now(),date,list:rows};if(!rows.length||day==='today'&&date!==s.iso)o.exp=Date.now()+18e5;
+  if(rows.length&&(day==='today'?date<plus(s.iso,-2):date!==plus(s.iso,1)))throw 0;
+  const o={key:s.key,at:Date.now(),date,list:rows};if(!rows.length||day==='today'&&date!==s.iso)o.exp=Date.now()+6e5;
   mem[pid]=o;if(rows.length)keep(pid,o);if(id===n)show(o)}
- catch(e){if(id!==n)return;state=e===404?'setup':'err';bases();draw()}}
+ catch(e){if(id!==n)return;const o=e===404?null:fallback(fuel,day,s.iso);if(o)return show(o);state=e===404?'setup':'err';bases();draw()}}
 // The quickest driving route, from OpenStreetMap data. Only asked for when a destination is entered.
 let route=null,want='',timer;
 const rk=(a,b)=>[a.lo,a.la,b.lo,b.la].map(v=>v.toFixed(3)).join();
@@ -94,11 +101,11 @@ function plan(a,b){const k=rk(a,b);if(want===k)return;want=k;clearTimeout(timer)
 function off(q,s){const id=key(s);if(q.off.has(id))return q.off.get(id);const cx=111.32*Math.cos(s.la*Math.PI/180),cy=110.9;let m=1e9,px,py;
  for(const[la,lo]of q.line){const x=(lo-s.lo)*cx,y=(la-s.la)*cy;if(px!==undefined){const dx=x-px,dy=y-py,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,-(px*dx+py*dy)/l)):0,d=(px+t*dx)**2+(py+t*dy)**2;if(d<m)m=d}px=x;py=y}
  m=Math.sqrt(m);q.off.set(id,m);return m}
-function stop(a,b,retry){$('bn').textContent=a;$('ba').textContent=b;$('retry').hidden=!retry;$('res').hidden=true;$('list').textContent=$('lh').textContent=''}
+function stop(a,b,retry){$('bn').textContent=a;$('ba').textContent=b;$('retry').hidden=!retry;$('old').hidden=$('res').hidden=true;$('list').textContent=$('lh').textContent=''}
 function draw(){
  const D=$('dest').value.trim(),to=D?where(D):null,at=where($('loc').value),L=+$('lit').value,u=+$('use').value;$('tw').hidden=!!D;$('aw').hidden=$('rn').hidden=!to;
  if(state==='load')return stop('Loading prices','');
- if(state==='err')return stop('Prices could not be loaded','FuelWatch may be busy, or you may be offline.',true);
+ if(state==='err')return stop('FuelWatch is not responding','Its website may be down, or you may be offline. Try again in a little while.',true);
  if(state==='setup')return stop('Price lookup is not set up','This web host is not running the part that fetches FuelWatch prices. Let whoever sent you this page know.',true);
  if(state==='none')return stop($('day').value==='tomorrow'?'Tomorrow\u2019s prices are not out yet':'No prices for this fuel',$('day').value==='tomorrow'?'FuelWatch releases them after 2:30pm.':'Try another fuel.');
  if(!at)return stop('Where are you?',$('loc').value?'That place was not recognised. Try a WA suburb or postcode.':'Tap the target button beside the box, or type a suburb.');
@@ -111,7 +118,7 @@ function draw(){
  const rows=list.filter(s=>$('lim').value==='1'||!s.lim).map(s=>{const k=real?off(q,s)*2.6:to?Math.max(0,km(at,s)+km(s,to)-km(at,to)):km(at,s),f=k*(to?1:+$('trip').value)*u/100*s.c/100,fill=L*s.c/100;return{s,k,f,fill,t:f+fill,c:s.c}}).filter(r=>!lim||r.k<=lim).sort((a,b)=>a.t-b.t);
  if(!rows.length)return lim?stop('No stations along this trip','Try “Near my trip” or “Any” under Stations to show.'):stop('No stations to show','Try including members-only stations under More options.');
  const near=rows.reduce((a,b)=>b.k<a.k?b:a),B=base==='near'?near:rows.find(r=>key(r.s)===base)||near,b=rows[0],sg=x=>(x<0?'−':'')+usd(Math.abs(x)),line=(a,v)=>`<div><span>${a}</span><b>${v}</b></div>`;
- $('retry').hidden=true;$('res').hidden=false;
+ $('retry').hidden=!old;$('old').hidden=!old;$('old').textContent=old?`Today’s prices are not available from FuelWatch right now. These are from ${old} and may have changed, so check before you drive.`:'';$('res').hidden=false;
  $('bn').textContent=b.s.name;$('ba').textContent=`${b.s.addr}, ${b.s.sub}. About ${b.k.toFixed(1)} km ${to?'extra driving':'away'}${b.s.lim?'. '+b.s.lim:''}`;
  $('bp').innerHTML=`${b.c.toFixed(1)}<small> c/L</small>`;
  $('bt').textContent=usd(b.t);$('btl').textContent=to?'Fill plus detour':'Fill plus drive';$('bv').textContent=usd(Math.max(0,B.t-b.t));

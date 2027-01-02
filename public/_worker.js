@@ -20,14 +20,25 @@ export default {
     const cache = caches.default, key = new Request(`${url.origin}/prices?fuel=${fuel}&day=${day}`);
     const hit = await cache.match(key);
     if (hit) return hit;
+    // A longer-lived copy, used only when FuelWatch is down. The page checks its date and labels it.
+    const spare = new Request(key.url + '&spare=1');
     try {
-      const r = await fetch(`${FEED}?Product=${fuel}&Day=${day}`);
+      const r = await fetch(`${FEED}?Product=${fuel}&Day=${day}`, { signal: AbortSignal.timeout(9000) });
       if (!r.ok) throw new Error('FuelWatch answered ' + r.status);
       const xml = await r.text(), good = xml.includes('<latitude>');
-      const res = new Response(xml, { headers: { 'content-type': 'text/xml; charset=utf-8', 'cache-control': good ? `public, max-age=${untilChange(day)}` : 'no-store' } });
-      if (good) ctx.waitUntil(cache.put(key, res.clone()));
+      // If the feed hasn't rolled over to the right date yet, only keep it for 10 minutes
+      const due = new Date(Date.now() + (day === 'today' ? 8 : 32) * 3600e3).toISOString().slice(0, 10);
+      const keepFor = xml.includes(`<date>${due}</date>`) ? untilChange(day) : 600;
+      if (!xml.includes('<channel>')) throw new Error('Not a price feed');
+      const res = new Response(xml, { headers: { 'content-type': 'text/xml; charset=utf-8', 'cache-control': good ? `public, max-age=${keepFor}` : 'no-store' } });
+      if (good) {
+        ctx.waitUntil(cache.put(key, res.clone()));
+        ctx.waitUntil(cache.put(spare, new Response(xml, { headers: { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'public, max-age=172800' } })));
+      }
       return res;
     } catch (e) {
+      const old = await cache.match(spare);
+      if (old) return new Response(old.body, { headers: { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'no-store' } });
       return new Response('Could not reach FuelWatch', { status: 502, headers: { 'cache-control': 'no-store' } });
     }
   }
